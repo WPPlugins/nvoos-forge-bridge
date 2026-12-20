@@ -4,7 +4,7 @@ Tags: headless, rebuild, webhook, forms, redirects
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.6.0
+Stable tag: 0.8.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -76,6 +76,13 @@ Optionally, when you enable the Cloudflare Turnstile captcha for the forms bridg
 
 Optionally, when you save a revalidate endpoint, each content change also sends one server-to-server POST to that URL (the site you configure — normally your own managed frontend) with the affected cache tags and a `Bearer` token. The target is whatever URL you enter; nothing is sent unless both the URL and the token are saved, and no data goes to NV Digital Solutions.
 
+Optionally, when phone verification is configured for the listing-claim flow (a Twilio Account SID, auth token and Verify Service SID saved programmatically), each claim verification sends one server-to-server POST to `https://verify.twilio.com/v2/Services/{service}/Verifications` (the number being verified) and then to `…/VerificationCheck` (the number and the submitted code) to confirm it. Without these credentials saved, phone verification is unavailable and no request is made.
+
+* **Twilio Terms of Service:** https://www.twilio.com/legal/tos
+* **Twilio Privacy Policy:** https://www.twilio.com/legal/privacy
+
+Optionally, when a listing claim is verified by DNS or website token, the claim check fetches `https://<claimed-domain>/.well-known/nvoos-verify.txt` server-side to look for the verification token (and falls back to a `_nvoos-verify.<domain>` DNS TXT lookup). This request goes to the domain the claimant supplies for the listing; no data is sent to NV Digital Solutions.
+
 == Source Code ==
 
 The uncompiled source of this plugin lives in the public repository at https://github.com/nvdigitalsolutions/mcp-ai-wpoos under `plugins/nvoos-forge-bridge/`. The plugin ships no compiled assets; everything in the package is the readable source.
@@ -88,6 +95,25 @@ The uncompiled source of this plugin lives in the public repository at https://g
 4. Optional revalidation for managed frontends — a revalidate endpoint and its write-only bearer token; the hop is disabled until both are saved.
 
 == Changelog ==
+
+= 0.8.0 =
+* New: Cannabis licence verification. Owners submit their state-issued cannabis licence number, type, state and expiry on `/listings/{key}/licence`; a moderator review sets the status, the public licence line renders only for verified records, and the hourly sweep retires a lapsed licence. (This records a business licence; it is not plugin licensing.)
+* New: team invitations and owner appeals. A verified owner invites managers by email; invite tokens expire and are swept. A rejected or expired owner can file an appeal for review.
+* New: brand link queue and matcher. Candidate brand ↔ listing links are matched and queued with a confidence score for review.
+* New: `listing-*` meta on the core REST record. A forged frontend reads address, coordinates, contact and social fields directly; the keys are registered read-only, so the claim engine remains the only write path.
+
+= 0.7.0 =
+* New: the claim engine's machine surface. `/auth/request-code`, `/auth/exchange`, `/auth/logout` and `/auth/me` provide passwordless owner sign-in: a one-time code stored as sha256, a 60-second HMAC assertion, and an opaque, revocable portal token (sha256 at rest, 7-day TTL) so the frontend can hold a session without a JWT or an Application Password.
+* New: `/claims/*` — create, verify (email, phone, DNS), dispute, transfer and accept, plus `/claims/mine` and `/claims/events`. Ownership is re-checked server-side at submit; capabilities are re-derived per request.
+* New: `/listings/{key}` reads and patches only allowlisted fields. Sensitive fields queue as field-level pending diffs with approve/reject moderation; a live dispute blocks them. `/listings/{key}/managers` adds and revokes team members.
+* New: claim tables 1.1.0 (session store, transfer links). Request-code and exchange are throttled per IP and per address.
+* New: write guard. Every write surface funnels through `wp_insert_post_data` and the post-meta filters, so a form, AJAX handler or integration cannot edit a claimed listing's title, status, slug or claim-managed fields behind the claim checks; unauthorised column changes are reverted and meta writes refused, with one throttled audit row per blocked shape.
+
+= 0.6.2 =
+* Fix: JetFormBuilder submissions from a forged front end on another origin no longer fail with "there was an error trying to submit form". The handler passes the referring page through `wp_validate_redirect()`, which drops every host other than the CMS's own; a forged site is served from a different origin by design, so the handler stored an empty referrer before any action ran. The operator's forms-origin allowlist is now added to `allowed_redirect_hosts` for the duration of the dispatch only.
+
+= 0.6.1 =
+* Fix: the CMS front-end redirect exempts site-management agents (BlogVault/MalCare, plus any agent added through `nvoos_forge_bridge_frontend_redirect_exempt_agents`). Their reachability probe requests the home URL; redirecting it made the CMS look unreachable and broke MalCare's connection. The home probe is answered with a minimal 200 so a slow CMS theme render cannot time it out; other paths still reach the CMS.
 
 = 0.6.0 =
 * New: CMS front-end redirect. When a forged frontend owns the public domain, enable "Public site (CMS front-end redirect)" and set the public origin; every front-end request 301s there with its path and query string preserved. `/wp-admin`, `wp-login.php`, `wp-json`, `wp-cron.php`, `admin-ajax.php`, previews and (by default) signed-in editors stay on the CMS.
